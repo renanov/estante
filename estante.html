@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estante: treino de piano</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de estudo, direta, sem enfeite.
+   IDEA: um piano de cauda: tampa preta laqueada em cima, partitura branca na estante, teclas embaixo.
+   PICTURE: a própria partitura com cursor + o teclado que acende as notas esperadas.
+   COLOUR and TYPE: preto laqueado, papel branco, botões como teclas brancas; azul = mão direita, laranja = esquerda, verde certo, vermelho erro. Inter Tight.
+   LAYOUT: barra fina, partitura ocupa o meio, teclado fixo embaixo; pensado para celular deitado. */
+:root{color-scheme:dark;--bg:#111214;--bar:#1b1c1f;--ink:#f2f2f0;--mute:#a3a5aa;--paper:#fff;--line:#2c2e33;
+--r:#2f6fe4;--l:#e8862a;--ok:#1fa45a;--bad:#e2332b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Inter Tight",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit}
+.bar{background:var(--bar);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px}
+.brand{font-weight:700;letter-spacing:-.01em;margin-right:4px}
+.btn{appearance:none;border:0;border-radius:8px;min-height:40px;padding:0 14px;background:#2a2c31;color:var(--ink);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:focus-visible,.seg button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.btn.key{background:#f4f3ef;color:#111;box-shadow:inset 0 -3px 0 #c9c7c0}
+.btn.key.stop{background:var(--bad);color:#fff;box-shadow:none}
+.btn input{display:none}
+.pill{font-size:13px;padding:5px 10px;border-radius:99px;background:#2a2c31;color:var(--mute);cursor:pointer;border:0;white-space:nowrap}
+.pill.on{background:#123d25;color:#8ff0b6}.pill.off{background:#45201e;color:#ffb3ad}
+.grow{flex:1}
+.hud{display:flex;gap:14px;align-items:baseline;font-size:14px;color:var(--mute);white-space:nowrap}
+.hud b{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
+#now{color:var(--ink);font-weight:600}
+.panel{background:var(--bar);border-bottom:1px solid var(--line);padding:10px;display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center}
+.panel[hidden]{display:none}
+.field{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.seg{display:inline-flex;background:#2a2c31;border-radius:8px;padding:3px}
+.seg button{border:0;background:none;color:var(--mute);min-height:34px;padding:0 12px;border-radius:6px;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:#f4f3ef;color:#111}
+input[type=number]{width:62px;min-height:36px;border-radius:6px;border:1px solid var(--line);background:#111;color:var(--ink);padding:0 6px;font-size:16px}
+select{min-height:36px;border-radius:6px;border:1px solid var(--line);background:#111;color:var(--ink);padding:0 6px;font-size:16px}
+input[type=range]{width:140px;accent-color:#f4f3ef}
+#paper{flex:1;overflow:auto;background:var(--paper);color:#111;position:relative}
+#score{min-height:100%}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;gap:10px;color:#333}
+#empty h1{font-size:30px;line-height:1.1;margin:0;letter-spacing:-.02em}
+#empty p{margin:0;max-width:52ch}
+#count{position:absolute;inset:0;display:none;place-content:center;font-size:clamp(60px,16vw,140px);font-weight:700;color:rgba(0,0,0,.18);pointer-events:none}
+#kb{height:clamp(70px,20vh,120px);position:relative;display:flex;background:#000;border-top:4px solid #8a1022;user-select:none;touch-action:none;flex:none}
+.w{flex:1;background:#f7f6f2;border-right:1px solid #bbb;border-radius:0 0 4px 4px;position:relative;display:flex;align-items:flex-end;justify-content:center;font-size:11px;color:#888;padding-bottom:4px}
+.b{position:absolute;top:0;height:60%;background:#151515;border-radius:0 0 3px 3px;z-index:2;border:1px solid #000}
+.k.exp-r{background:var(--r);color:#fff}.k.exp-l{background:var(--l);color:#fff}
+.k.ok{background:var(--ok)!important;color:#fff}.k.bad{background:var(--bad)!important;color:#fff}
+.k.down{filter:brightness(.82)}
+#msg{font-size:13px;color:var(--mute);min-height:18px}
+dialog{border:0;border-radius:14px;padding:22px;max-width:min(440px,92vw);background:#f7f6f2;color:#111}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 4px;font-size:32px;line-height:1.05;letter-spacing:-.02em}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.nums div{background:#fff;border-radius:8px;padding:8px}
+.nums b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.nums span{font-size:13px;color:#555}
+dialog ul{padding-left:18px;margin:6px 0 14px}
+#exd{max-width:min(560px,94vw);max-height:92vh}#exd h2{font-size:24px}
+.exf{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:12px 0}
+.exf label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#555}
+.exf label[hidden]{display:none}
+.exf select{background:#fff;color:#111;border-color:#ccc;width:100%;min-height:42px}
+#chd{max-width:min(720px,94vw);max-height:90vh}
+#chd h2{font-size:24px}
+.hint{font-size:14px;color:#444;margin:6px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;max-height:50vh;overflow:auto;margin-bottom:14px}
+.grid label{display:flex;flex-direction:column;font-size:12px;color:#666}
+.grid input{min-height:38px;border-radius:6px;border:1px solid #ccc;padding:0 6px;font-size:16px;background:#fff;color:#111;width:100%}
+.grid input.err{border-color:var(--bad);background:#fff0ef}
+dialog .row{display:flex;gap:8px;flex-wrap:wrap}
+dialog .btn{background:#111;color:#fff}
+dialog .btn.ghost{background:#e4e2db;color:#111}
+@media(max-width:960px){.brand,.hud .x{display:none}.bar{gap:6px;padding:5px 8px}.btn{min-height:38px;padding:0 10px;font-size:14px}.pill{font-size:12px;max-width:150px;overflow:hidden;text-overflow:ellipsis}.hud{gap:10px;font-size:13px}.hud b{font-size:15px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="brand">Estante</span>
+  <label class="btn">Abrir partitura<input id="file" type="file" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml"></label>
+  <button class="btn" id="exb">Exercícios</button>
+  <button class="btn" id="cfg" aria-expanded="false">Ajustes</button>
+  <button class="pill" id="midi">MIDI: verificando…</button>
+  <span class="grow"></span>
+  <div class="hud" aria-live="polite">
+    <span id="now"></span>
+    <span class="x">Compasso <b id="hm">–</b></span>
+    <span>Acertos <b id="hok">0</b></span>
+    <span>Erros <b id="hbad">0</b></span>
+  </div>
+  <button class="btn key" id="play" disabled>Começar</button>
+</header>
+<section class="panel" id="panel" hidden>
+  <div class="field">Modo
+    <span class="seg" id="mode"><button data-v="espera">Espera por mim</button><button data-v="ritmo">No tempo</button></span></div>
+  <div class="field">Mãos
+    <span class="seg" id="hands"><button data-v="both">Duas</button><button data-v="right">Direita</button><button data-v="left">Esquerda</button></span></div>
+  <div class="field"><label><input type="checkbox" id="usech"> Mão esquerda pelas cifras</label> <button class="btn" id="edch">Editar cifras</button></div>
+  <div class="field">Ignorar notas abaixo de <select id="split"><option value="0">nada (confere tudo)</option><option value="53">Fá3</option><option value="55">Sol3</option><option value="60">Dó4 (central)</option></select></div>
+  <div class="field">Andamento <input type="range" id="bpm" min="30" max="180" step="2"> <b id="bpmv"></b>&nbsp;bpm</div>
+  <div class="field">Compassos <input type="number" id="from" min="1" value="1"> até <input type="number" id="to" min="1" value="1"></div>
+  <div class="field"><label><input type="checkbox" id="metro"> Metrônomo</label></div>
+  <div class="field">Zoom <button class="btn" id="zm">−</button><button class="btn" id="zp">+</button></div>
+  <div id="msg"></div>
+</section>
+<main id="paper">
+  <div id="score"></div>
+  <div id="empty"><h1>Abra uma partitura MusicXML</h1>
+    <p>Exporte do MuseScore em <b>Arquivo › Exportar › MusicXML</b> (.mxl ou .musicxml). Ou toque em <b>Exercícios</b> para gerar arpejos, inversões e progressões de acordes em qualquer tom.</p>
+    <p>Ligue o teclado pelo cabo USB‑C antes de começar. Sem cabo, dá para tocar nas teclas da tela.</p></div>
+  <div id="count"></div>
+</main>
+<div id="kb" aria-label="Teclado"></div>
+<dialog id="res"><h2 id="rt"></h2><div id="rs"></div>
+  <div class="nums"><div><b id="r1"></b><span>precisão</span></div><div><b id="r2"></b><span>notas certas</span></div><div><b id="r3"></b><span id="r3l">erros</span></div></div>
+  <div id="rw"></div>
+  <div class="row"><button class="btn" id="again">De novo</button><button class="btn ghost" id="drill" hidden>Treinar só esses</button><button class="btn ghost" id="close">Fechar</button></div>
+</dialog>
+<dialog id="exd"><h2>Exercícios</h2>
+  <div class="exf">
+    <label>Tipo<select id="ex-t"><option value="arp">Arpejo</option><option value="inv">Acordes: inversões</option><option value="prog">Acordes: progressão</option></select></label>
+    <label>Tom<select id="ex-r"></select></label>
+    <label data-for="arp inv">Acorde<select id="ex-q"><option value="maior">maior</option><option value="menor">menor</option><option value="7">com sétima (7)</option><option value="m7">menor com sétima (m7)</option><option value="7M">sétima maior (7M)</option><option value="dim">diminuto</option></select></label>
+    <label data-for="prog">Progressão<select id="ex-p"><option value="I IV V I">I – IV – V – I</option><option value="I vi IV V">I – vi – IV – V</option><option value="ii V I I">ii – V – I</option><option value="I V vi IV">I – V – vi – IV</option></select></label>
+    <label data-for="arp">Extensão<select id="ex-o"><option value="1">1 oitava</option><option value="2">2 oitavas</option></select></label>
+    <label data-for="arp inv">Direção<select id="ex-d"><option value="up">só subindo</option><option value="updown">sobe e desce</option></select></label>
+  </div>
+  <p class="hint" id="ex-h"></p>
+  <div class="row"><button class="btn" id="exg">Gerar</button><button class="btn ghost" id="sample">Ode à Alegria</button><button class="btn ghost" id="exc">Cancelar</button></div>
+</dialog>
+<dialog id="chd"><h2>Cifras por compasso</h2>
+  <p class="hint">Um acorde por compasso: <b>F</b>, <b>Am</b>, <b>C7</b>, <b>Bbm</b>, <b>D7/F#</b>. Dois no mesmo compasso: separe por espaço (<b>Gm C7</b>). Em branco = usa a cifra que veio na partitura (aparece em cinza).</p>
+  <div class="grid" id="chg"></div>
+  <div class="row"><button class="btn" id="chs">Salvar</button><button class="btn ghost" id="chx">Limpar tudo</button><button class="btn ghost" id="chc">Cancelar</button></div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.2.1/build/opensheetmusicdisplay.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const NAMES = ['Dó','Dó♯','Ré','Ré♯','Mi','Fá','Fá♯','Sol','Sol♯','Lá','Lá♯','Si'];
+const nm = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const BLACK = [1,3,6,8,10];
+const S = {mode:'espera', hands:'both', split:0, useChords:true, bpm:72, metro:true, zoom:innerWidth < 700 ? .75 : 1};
+try { Object.assign(S, JSON.parse(localStorage.getItem('estante.cfg') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('estante.cfg', JSON.stringify(S)); } catch (e) {} };
+
+let osmd = null, steps = [], idx = 0, end = 0, running = false, got = new Set(), early = new Set(), gotPc = new Set(), earlyPc = new Set();
+let manual = {}, pieceKey = '', hasChords = false;
+let stats, ac = null, sched = [], t0 = 0, raf = 0, nextBeat = 0, beatLen = 1, lo = 48, hi = 84;
+const kb = $('#kb'), keys = {};
+
+/* ---------- partitura ---------- */
+function makeOSMD() {
+  osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('score', {
+    backend: 'svg', autoResize: true, drawTitle: true, drawPartNames: false, followCursor: true,
+    cursorsOptions: [{type: 0, color: '#2f6fe4', alpha: .3, follow: true}]
+  });
+}
+async function loadScore(content, remember) {
+  if (!window.opensheetmusicdisplay) { msg('Não carregou o leitor de partituras (sem internet?).'); return; }
+  if (!osmd) makeOSMD();
+  stop();
+  try { await osmd.load(content); } catch (e) { msg('Não consegui ler esse arquivo: ' + e.message); return; }
+  osmd.zoom = S.zoom; osmd.render(); osmd.cursor.show();
+  $('#empty').style.display = 'none';
+  build(); buildKb();
+  const nM = steps.length ? steps[steps.length - 1].meas : 1;
+  const m0 = steps.length ? steps[0].meas : 1;
+  $('#from').min = $('#to').min = m0; $('#from').max = $('#to').max = nM; $('#from').value = m0; $('#to').value = nM;
+  $('#play').disabled = false; idx = 0; showStep(0);
+  const nC = steps.filter(s => s.chord).length;
+  msg(nM + ' compassos' + (nC ? ', ' + nC + ' cifras encontradas.' : ', nenhuma cifra na partitura (dá para preencher em Editar cifras).'));
+  if (remember) { try { localStorage.setItem('estante.xml', content); } catch (e) {} }
+}
+function build() {
+  const c = osmd.cursor; c.reset(); steps = [];
+  while (!c.Iterator.EndReached) {
+    const it = c.Iterator, notes = [];
+    for (const ve of it.CurrentVoiceEntries) {
+      if (ve.IsGrace) continue;
+      for (const n of ve.Notes) {
+        if (n.isRest() || n.halfTone === undefined) continue;
+        if (n.NoteTie && n.NoteTie.StartNote !== n) continue;
+        notes.push({m: n.halfTone + 12, staff: n.ParentStaffEntry.ParentStaff.idInMusicSheet, n});
+      }
+    }
+    let auto = null;
+    for (const ve of it.CurrentVoiceEntries) {
+      const cc = ve.ParentSourceStaffEntry && ve.ParentSourceStaffEntry.ChordContainers;
+      if (cc && cc.length && !auto) { try { auto = opensheetmusicdisplay.ChordSymbolContainer.calculateChordText(cc[0], 0, undefined); } catch (e) {} }
+    }
+    const mn = it.CurrentMeasure && it.CurrentMeasure.MeasureNumber;
+    steps.push({t: it.currentTimeStamp.RealValue, meas: Number.isFinite(mn) ? mn : it.CurrentMeasureIndex + 1, notes, auto, chord: null});
+    c.next();
+  }
+  c.reset();
+  pieceKey = 'estante.ch.' + ((osmd.Sheet && osmd.Sheet.TitleString) || '') + '#' + steps.length;
+  try { manual = JSON.parse(localStorage.getItem(pieceKey) || '{}'); } catch (e) { manual = {}; }
+  applyChords();
+}
+/* ---------- cifras ---------- */
+function parseChord(txt) {
+  const m = /^([A-Ga-g])([#b♯♭]?)([^/]*)(?:\/([A-Ga-g])([#b♯♭]?))?$/.exec((txt || '').trim().replace(/\s+/g, ''));
+  if (!m) return null;
+  const B = {C:0,D:2,E:4,F:5,G:7,A:9,B:11}, acc = c => /[#♯]/.test(c) ? 1 : /[b♭]/.test(c) ? -1 : 0;
+  const root = (B[m[1].toUpperCase()] + acc(m[2]) + 12) % 12, q = m[3];
+  let iv, opt = [];
+  const has7 = /7|9|11|13/.test(q), maj7 = /maj|Maj|MA|Δ|7M|M7|7\+/.test(q);
+  if (/dim|°|º/.test(q)) iv = has7 ? [0,3,6,9] : [0,3,6];
+  else if (/ø|m7\(?b5|m7\(?♭5/.test(q)) iv = [0,3,6,10];
+  else if (/aug|^\+|\(#5\)|5\+/.test(q)) iv = has7 ? [0,4,8,10] : [0,4,8];
+  else {
+    const minor = /^m(?!aj|a)|^min|^-/.test(q);
+    iv = /sus2/.test(q) ? [0,2,7] : /sus/.test(q) ? [0,5,7] : minor ? [0,3,7] : [0,4,7];
+    if (has7) iv.push(maj7 ? 11 : 10); else if (/6/.test(q)) iv.push(9);
+  }
+  if (iv.length > 3 && iv.includes(7)) opt = [(root + 7) % 12];
+  const pcs = [...new Set(iv.map(i => (root + i) % 12))];
+  if (m[4]) { const b = (B[m[4].toUpperCase()] + acc(m[5]) + 12) % 12; if (!pcs.includes(b)) pcs.push(b); }
+  return {name: txt.trim(), root, pcs, req: pcs.filter(x => !opt.includes(x))};
+}
+function applyChords() {
+  steps.forEach(s => s.chord = s.auto ? parseChord(s.auto) : null);
+  const byM = {}; steps.forEach((s, i) => (byM[s.meas] = byM[s.meas] || []).push(i));
+  const ms = Object.keys(byM).map(Number).sort((a, b) => a - b);
+  ms.forEach((mN, k) => {
+    const txt = (manual[mN] || '').trim(); if (!txt) return;
+    const ids = byM[mN], st = steps[ids[0]].t;
+    const nx = ms[k + 1] !== undefined ? steps[byM[ms[k + 1]][0]].t : steps[ids[ids.length - 1]].t + .25;
+    ids.forEach(i => steps[i].chord = null);
+    const list = txt.split(/\s+/);
+    list.forEach((c, j) => {
+      const ch = parseChord(c); if (!ch) return;
+      const at = st + (nx - st) * j / list.length;
+      const i = ids.find(i => steps[i].t >= at - 1e-6); if (i !== undefined) steps[i].chord = ch;
+    });
+  });
+  hasChords = steps.some(s => s.chord);
+}
+const leftOn = () => S.useChords && hasChords && S.hands !== 'right';
+const needChord = i => leftOn() && steps[i] && steps[i].chord;
+const activeChord = i => { for (let k = i; k >= 0; k--) if (steps[k].chord) return steps[k].chord; return null; };
+const inLeft = m => !S.split || m < S.split;
+const chordBase = () => (lo <= 48 && hi >= 59) ? 48 : lo;
+const exp = i => {
+  const s = steps[i]; if (!s) return [];
+  const seen = new Set(), chordsLH = S.useChords && hasChords;
+  return s.notes.filter(x => (x.staff === 0 ? S.hands !== 'left' : (!chordsLH && S.hands !== 'right')) && !seen.has(x.m) && seen.add(x.m));
+};
+const doneStep = i => exp(i).every(x => got.has(x.m)) && (!needChord(i) || steps[i].chord.req.every(pc => gotPc.has(pc)));
+const needs = i => exp(i).length || needChord(i);
+function paint(note, color) {
+  try {
+    const g = osmd.rules.GNote(note); const el = g && g.getSVGGElement && g.getSVGGElement();
+    if (el) el.querySelectorAll('path,rect').forEach(p => { p.setAttribute('fill', color); p.setAttribute('stroke', color); });
+  } catch (e) {}
+}
+function moveTo(i) { const c = osmd.cursor; c.reset(); for (let k = 0; k < i; k++) c.next(); }
+
+/* ---------- teclado na tela ---------- */
+function buildKb() {
+  let a = 127, b = 0;
+  steps.forEach(s => s.notes.forEach(x => { a = Math.min(a, x.m); b = Math.max(b, x.m); }));
+  if (a > b) { a = 48; b = 84; }
+  if (hasChords) a = Math.min(a, 50);
+  lo = Math.floor((a - 2) / 12) * 12; hi = Math.ceil((b + 2) / 12) * 12 - 1;
+  while (hi - lo < 35) { lo -= 6; hi += 6; lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12 - 1; }
+  kb.innerHTML = ''; for (const k in keys) delete keys[k];
+  const whites = []; for (let m = lo; m <= hi; m++) if (!BLACK.includes(m % 12)) whites.push(m);
+  const w = 100 / whites.length;
+  for (let m = lo; m <= hi; m++) {
+    const el = document.createElement('div'); el.dataset.m = m;
+    if (BLACK.includes(m % 12)) {
+      const left = whites.indexOf(m - 1); el.className = 'k b';
+      el.style.left = ((left + 1) * w - w * .3) + '%'; el.style.width = (w * .6) + '%';
+    } else { el.className = 'k w'; if (m % 12 === 0) el.textContent = nm(m); }
+    kb.appendChild(el); keys[m] = el;
+  }
+}
+kb.addEventListener('pointerdown', e => { const m = +e.target.dataset.m; if (m) { e.preventDefault(); noteOn(m); setTimeout(() => noteOff(m), 180); } });
+function flash(m, cls) { const k = keys[m]; if (!k) return; k.classList.add(cls); setTimeout(() => k.classList.remove(cls), 260); }
+function showStep(i) {
+  for (const k of Object.values(keys)) k.classList.remove('exp-r', 'exp-l');
+  const e = exp(i);
+  e.forEach(x => keys[x.m] && !got.has(x.m) && keys[x.m].classList.add(x.staff === 0 ? 'exp-r' : 'exp-l'));
+  const ch = needChord(i) ? steps[i].chord : null;
+  if (ch) ch.req.forEach(pc => !gotPc.has(pc) && keys[chordBase() + pc] && keys[chordBase() + pc].classList.add('exp-l'));
+  $('#now').textContent = running ? [e.map(x => nm(x.m)).join(' + '), ch ? ch.name : ''].filter(Boolean).join(' · ') : '';
+  $('#hm').textContent = steps[i] ? steps[i].meas : '–';
+}
+
+/* ---------- MIDI ---------- */
+async function initMidi() {
+  const pill = $('#midi');
+  const set = (t, cls) => { pill.textContent = t; pill.className = 'pill ' + (cls || ''); };
+  if (!navigator.requestMIDIAccess) { set('Sem MIDI neste navegador', 'off'); pill.dataset.why = 'nav'; return; }
+  try {
+    const acc = await navigator.requestMIDIAccess();
+    const hook = () => {
+      const ins = [...acc.inputs.values()];
+      ins.forEach(i => i.onmidimessage = onMidi);
+      ins.length ? set('Teclado: ' + ins[0].name, 'on') : set('Conecte o teclado', 'off');
+      pill.dataset.why = ins.length ? '' : 'cabo';
+    };
+    acc.onstatechange = hook; hook();
+  } catch (e) { set('MIDI bloqueado aqui', 'off'); pill.dataset.why = 'blk'; }
+}
+function onMidi(ev) {
+  const [st, d1, d2] = ev.data, cmd = st & 0xf0;
+  if (cmd === 0x90 && d2 > 0) noteOn(d1); else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1);
+}
+$('#midi').onclick = () => {
+  const w = $('#midi').dataset.why;
+  msg(w === 'blk' ? 'O navegador recusou o MIDI nesta página. Dentro do app do Claude isso é esperado: abra o arquivo estante.html no Chrome. Se já está no Chrome, libere em cadeado da barra de endereço › Permissões › Dispositivos MIDI.'
+    : w === 'nav' ? 'Use o Chrome no Android: ele tem MIDI pelo navegador.'
+    : w === 'cabo' ? 'Ligue o cabo USB‑C no teclado e no celular; se o Android perguntar o modo USB, escolha MIDI.' : 'Tudo certo com o teclado.');
+  openPanel(true);
+};
+
+/* ---------- jogo ---------- */
+function noteOn(m) {
+  keys[m] && keys[m].classList.add('down');
+  if (!running) return;
+  const e = exp(idx), hit = e.find(x => x.m === m && !got.has(m)), pc = m % 12;
+  if (hit) {
+    got.add(m); paint(hit.n, '#1fa45a'); flash(m, 'ok'); stats.ok++;
+    keys[m] && keys[m].classList.remove('exp-r', 'exp-l');
+    if (S.mode === 'espera' && doneStep(idx)) advance(); else showStep(idx);
+    return;
+  }
+  const ch = needChord(idx) ? steps[idx].chord : null;
+  if (ch && inLeft(m) && ch.pcs.includes(pc) && !gotPc.has(pc)) {
+    gotPc.add(pc); flash(m, 'ok'); if (ch.req.includes(pc)) stats.ok++;
+    if (S.mode === 'espera' && doneStep(idx)) advance(); else showStep(idx);
+    return;
+  }
+  const soon = S.mode === 'ritmo' && sched[idx + 1] !== undefined && sched[idx + 1] - ac.currentTime < .15;
+  if (soon && exp(idx + 1).some(x => x.m === m)) { early.add(m); flash(m, 'ok'); return; }
+  if (soon && needChord(idx + 1) && inLeft(m) && steps[idx + 1].chord.pcs.includes(pc)) { earlyPc.add(pc); flash(m, 'ok'); return; }
+  if (got.has(m)) return; // repetiu uma nota já certa: não pune
+  if (S.useChords && hasChords && inLeft(m)) { const ac2 = activeChord(idx); if (ac2 && ac2.pcs.includes(pc)) return; } // segurando/repetindo o acorde atual
+  if (!leftOn() && S.split && m < S.split) return; // zona livre da mão esquerda
+  stats.bad++; flash(m, 'bad');
+  const ms = steps[idx].meas; stats.byM[ms] = (stats.byM[ms] || 0) + 1;
+  if (S.mode === 'espera') $('#now').textContent = 'Tocou ' + nm(m) + ' · era ' + [e.filter(x => !got.has(x.m)).map(x => nm(x.m)).join(' + '), ch ? ch.name : ''].filter(Boolean).join(' · ');
+  hud();
+}
+function noteOff(m) { keys[m] && keys[m].classList.remove('down'); }
+function hud() { $('#hok').textContent = stats.ok; $('#hbad').textContent = stats.bad + stats.miss; }
+
+function advance() {
+  if (S.mode === 'ritmo') {
+    const ms = steps[idx].meas, add = () => { stats.miss++; stats.byM[ms] = (stats.byM[ms] || 0) + 1; };
+    exp(idx).filter(x => !got.has(x.m)).forEach(x => { paint(x.n, '#e2332b'); add(); });
+    if (needChord(idx)) steps[idx].chord.req.filter(pc => !gotPc.has(pc)).forEach(add);
+  }
+  do { idx++; osmd.cursor.next(); } while (S.mode === 'espera' && idx <= end && !needs(idx));
+  got = new Set(); gotPc = new Set(); hud();
+  if (idx > end) { finish(); return; }
+  if (S.mode === 'ritmo') {
+    early.forEach(m => { const h = exp(idx).find(x => x.m === m); if (h) { got.add(m); paint(h.n, '#1fa45a'); stats.ok++; } }); early.clear();
+    const c = needChord(idx) ? steps[idx].chord : null; earlyPc.forEach(pc => { if (c && c.pcs.includes(pc)) { gotPc.add(pc); if (c.req.includes(pc)) stats.ok++; } }); earlyPc.clear();
+  }
+  showStep(idx);
+}
+function click(t, accent) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = accent ? 1600 : 1000; o.connect(g); g.connect(ac.destination);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .06);
+  o.start(t); o.stop(t + .08);
+}
+function start() {
+  if (!steps.length) return;
+  const f = Math.max(1, +$('#from').value || 1), tt = Math.max(f, +$('#to').value || f);
+  let a = steps.findIndex(s => s.meas >= f); if (a < 0) a = 0;
+  let b = steps.length - 1; while (b > a && steps[b].meas > tt) b--;
+  osmd.render(); osmd.cursor.show(); moveTo(a);
+  idx = a; end = b; got = new Set(); gotPc = new Set(); early.clear(); earlyPc.clear();
+  stats = {ok: 0, bad: 0, miss: 0, byM: {}, t: performance.now(), from: f, to: tt};
+  running = true; hud(); $('#play').textContent = 'Parar'; $('#play').classList.add('stop');
+  openPanel(false);
+  if (S.mode === 'espera') { while (idx <= end && !needs(idx)) { idx++; osmd.cursor.next(); } showStep(idx); return; }
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
+  const spw = 240 / S.bpm; // segundos por semibreve (bpm em semínimas)
+  let num = 4; try { num = osmd.Sheet.SourceMeasures[0].ActiveTimeSignature.Numerator || 4; } catch (e) {}
+  beatLen = 60 / S.bpm; t0 = ac.currentTime + .15 + num * beatLen;
+  sched = steps.map(s => t0 + (s.t - steps[a].t) * spw);
+  sched[end + 1] = t0 + ((steps[end + 1] ? steps[end + 1].t : steps[end].t + .25) - steps[a].t) * spw;
+  nextBeat = ac.currentTime + .15; let beat = 0;
+  $('#count').style.display = 'grid';
+  const loop = () => {
+    if (!running) return;
+    const now = ac.currentTime;
+    while (nextBeat < now + .1) { if (nextBeat < t0 - .01 || S.metro) click(nextBeat, beat % num === 0); nextBeat += beatLen; beat++; }
+    if (now < t0) { $('#count').textContent = Math.ceil((t0 - now) / beatLen); showStep(idx); }
+    else { $('#count').style.display = 'none'; while (running && idx <= end && now >= sched[idx + 1]) advance(); if (running && !$('#now').textContent) showStep(idx); }
+    raf = requestAnimationFrame(loop);
+  };
+  showStep(idx); raf = requestAnimationFrame(loop);
+}
+function stop() {
+  running = false; cancelAnimationFrame(raf); $('#count').style.display = 'none';
+  $('#play').textContent = 'Começar'; $('#play').classList.remove('stop'); if (steps.length) showStep(idx);
+}
+function finish() {
+  stop();
+  const tot = stats.ok + stats.bad + stats.miss, pct = tot ? Math.round(100 * stats.ok / tot) : 0;
+  $('#rt').textContent = pct >= 95 ? 'Limpo.' : pct >= 80 ? 'Quase lá.' : 'Mais uma volta.';
+  const sec = Math.round((performance.now() - stats.t) / 1000);
+  $('#rs').textContent = (S.mode === 'espera' ? 'Modo espera' : 'No tempo, ' + S.bpm + ' bpm') + ' · compassos ' + stats.from + '–' + stats.to + ' · ' + Math.floor(sec / 60) + 'min ' + (sec % 60) + 's';
+  $('#r1').textContent = pct + '%'; $('#r2').textContent = stats.ok;
+  $('#r3').textContent = stats.bad + stats.miss; $('#r3l').textContent = S.mode === 'ritmo' ? 'erros + perdidas' : 'notas erradas';
+  const worst = Object.entries(stats.byM).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  $('#rw').innerHTML = worst.length ? '<b>Onde mais errou</b><ul>' + worst.map(([m, n]) => '<li>Compasso ' + m + ': ' + n + (n > 1 ? ' erros' : ' erro') + '</li>').join('') + '</ul>' : '<p>Nenhum erro.</p>';
+  const d = $('#drill'); d.hidden = !worst.length;
+  if (worst.length) { const ms = worst.map(w => +w[0]); d.dataset.f = Math.min(...ms); d.dataset.t = Math.max(...ms); d.textContent = 'Treinar compassos ' + d.dataset.f + (d.dataset.t !== d.dataset.f ? '–' + d.dataset.t : ''); }
+  try { $('#res').showModal(); } catch (e) { $('#res').setAttribute('open', ''); }
+}
+
+/* ---------- controles ---------- */
+function msg(t) { $('#msg').textContent = t; }
+function openPanel(v) { $('#panel').hidden = !v; $('#cfg').setAttribute('aria-expanded', v); }
+$('#cfg').onclick = () => openPanel($('#panel').hidden);
+function seg(id, key) {
+  const el = $(id), sync = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S[key]));
+  el.onclick = e => { const v = e.target.dataset.v; if (!v) return; S[key] = v; save(); sync(); if (!running && steps.length) showStep(idx); };
+  sync();
+}
+seg('#mode', 'mode'); seg('#hands', 'hands');
+$('#bpm').value = S.bpm; $('#bpmv').textContent = S.bpm;
+$('#bpm').oninput = e => { S.bpm = +e.target.value; $('#bpmv').textContent = S.bpm; save(); };
+$('#usech').checked = S.useChords; $('#usech').onchange = e => { S.useChords = e.target.checked; save(); if (steps.length) { buildKb(); showStep(idx); } };
+$('#edch').onclick = () => {
+  if (!steps.length) { msg('Abra uma partitura primeiro.'); return; }
+  const byM = {}; steps.forEach(s => { const a = byM[s.meas] = byM[s.meas] || []; if (s.auto) a.push(s.auto); });
+  $('#chg').innerHTML = Object.keys(byM).map(Number).sort((a, b) => a - b).map(mN =>
+    '<label>c. ' + mN + '<input data-m="' + mN + '" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="' + byM[mN].join(' ').replace(/"/g, '') + '" value="' + (manual[mN] || '').replace(/"/g, '') + '"></label>').join('');
+  try { $('#chd').showModal(); } catch (e) { $('#chd').setAttribute('open', ''); }
+};
+$('#chg').oninput = e => { const v = e.target.value.trim(); e.target.classList.toggle('err', !!v && v.split(/\s+/).some(c => !parseChord(c))); };
+$('#chs').onclick = () => {
+  manual = {}; $('#chg').querySelectorAll('input').forEach(i => { const v = i.value.trim(); if (v) manual[i.dataset.m] = v; });
+  try { localStorage.setItem(pieceKey, JSON.stringify(manual)); } catch (e) {}
+  applyChords(); buildKb(); showStep(idx); $('#chd').close();
+  msg(steps.filter(s => s.chord).length + ' acordes ativos.');
+};
+$('#chx').onclick = () => $('#chg').querySelectorAll('input').forEach(i => { i.value = ''; i.classList.remove('err'); });
+$('#chc').onclick = () => $('#chd').close();
+$('#split').value = S.split; $('#split').onchange = e => { S.split = +e.target.value; save(); };
+$('#metro').checked = S.metro; $('#metro').onchange = e => { S.metro = e.target.checked; save(); };
+const zoom = d => { S.zoom = Math.min(2, Math.max(.4, +(S.zoom + d).toFixed(2))); save(); if (osmd && steps.length) { osmd.zoom = S.zoom; osmd.render(); osmd.cursor.show(); moveTo(idx); } };
+$('#zm').onclick = () => zoom(-.1); $('#zp').onclick = () => zoom(.1);
+$('#play').onclick = () => running ? stop() : start();
+$('#again').onclick = () => { $('#res').close(); start(); };
+$('#close').onclick = () => $('#res').close();
+$('#drill').onclick = () => { $('#from').value = $('#drill').dataset.f; $('#to').value = $('#drill').dataset.t; $('#res').close(); start(); };
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (/\.pdf$/i.test(f.name)) { msg('PDF não dá: exporte como MusicXML no MuseScore (ou me mande o PDF no chat).'); openPanel(true); return; }
+  if (/\.mxl$/i.test(f.name)) {
+    const u = new Uint8Array(await f.arrayBuffer()); let s = '';
+    for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+    loadScore(s, true);
+  } else loadScore(await f.text(), true);
+  e.target.value = '';
+};
+
+/* ---------- exercícios ---------- */
+const LET = 'CDEFGAB', NAT = [0,2,4,5,7,9,11];
+const ROOTS = ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const PT = {C:'Dó',D:'Ré',E:'Mi',F:'Fá',G:'Sol',A:'Lá',B:'Si'};
+const ptName = n => PT[n[0]] + (n[1] === 'b' ? '♭' : n[1] === '#' ? '♯' : '');
+const CIRCLE = ['C','G','D','A','E','B','F#','Db','Ab','Eb','Bb','F'];
+const Q = {maior:{iv:[0,4,7],dg:[0,2,4],sym:'',pt:'maior',min:0}, menor:{iv:[0,3,7],dg:[0,2,4],sym:'m',pt:'menor',min:1},
+  '7':{iv:[0,4,7,10],dg:[0,2,4,6],sym:'7',pt:'com sétima',min:0}, m7:{iv:[0,3,7,10],dg:[0,2,4,6],sym:'m7',pt:'menor com sétima',min:1},
+  '7M':{iv:[0,4,7,11],dg:[0,2,4,6],sym:'7M',pt:'com sétima maior',min:0}, dim:{iv:[0,3,6],dg:[0,2,4],sym:'°',pt:'diminuto',min:1}};
+const FIFTHS = {0:0,7:1,2:2,9:3,4:4,11:5,6:6,1:-5,8:-4,3:-3,10:-2,5:-1};
+const rootPc = n => (NAT[LET.indexOf(n[0])] + (n[1] === 'b' ? -1 : n[1] === '#' ? 1 : 0) + 12) % 12;
+const keyOf = (n, minor) => FIFTHS[(rootPc(n) + (minor ? 3 : 0)) % 12];
+// soletra as notas do acorde (letras certas, alterações certas) a partir da oitava base
+function spell(name, iv, dg) {
+  const L0 = LET.indexOf(name[0]), a0 = name[1] === 'b' ? -1 : name[1] === '#' ? 1 : 0;
+  return iv.map((st, k) => { const li = L0 + dg[k]; return {L: LET[li % 7], alt: NAT[L0] + a0 + st - (NAT[li % 7] + 12 * Math.floor(li / 7)), o: Math.floor(li / 7)}; });
+}
+const up = (p, o) => ({L: p.L, alt: p.alt, oct: p.o + o});
+const midiOf = p => (p.oct + 1) * 12 + NAT[LET.indexOf(p.L)] + p.alt;
+const TY = {1:['quarter',0],2:['half',0],3:['half',1],4:['whole',0]};
+function xNote(p, d, staff, voice, chord, fing) {
+  const [ty, dot] = TY[d];
+  return '<note>' + (chord ? '<chord/>' : '') + (p ? '<pitch><step>' + p.L + '</step>' + (p.alt ? '<alter>' + p.alt + '</alter>' : '') + '<octave>' + p.oct + '</octave></pitch>' : '<rest/>')
+    + '<duration>' + d + '</duration><voice>' + voice + '</voice><type>' + ty + '</type>' + (dot ? '<dot/>' : '') + '<staff>' + staff + '</staff>'
+    + (fing ? '<notations><technical><fingering>' + fing + '</fingering></technical></notations>' : '') + '</note>';
+}
+// eventos {p:[pitches], d, f} → compassos 4/4; o último evento estica até o fim do compasso
+function pack(evs) {
+  const out = []; let cur = [], pos = 0;
+  evs.forEach((e, i) => {
+    let d = e.d; if (i === evs.length - 1) d = 4 - pos;
+    cur.push(Object.assign({}, e, {d})); pos += d;
+    if (pos >= 4) { out.push(cur); cur = []; pos = 0; }
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
+function staffXml(ev, staff, voice) {
+  return ev.map(e => (e.p && e.p.length ? e.p : [null]).map((p, j) => xNote(p, e.d, staff, voice, j > 0, j === 0 && e.f ? e.f : 0)).join('')).join('');
+}
+// dedilhado sugerido: só para fundamentais em tecla branca (exceto Si), onde o padrão é universal
+function fingering(name, n, octs, hand, dir) {
+  if (name.length > 1 || name === 'B') return null;
+  const R = n === 3 ? (octs === 1 ? [1,2,3,5] : [1,2,3,1,2,3,5]) : (octs === 1 ? [1,2,3,4,5] : [1,2,3,4,1,2,3,4,5]);
+  const L = n === 3 ? (octs === 1 ? [5,4,2,1] : [5,4,2,1,4,2,1]) : (octs === 1 ? [5,4,3,2,1] : [5,4,3,2,1,4,3,2,1]);
+  const f = hand === 'r' ? R : L;
+  return dir === 'updown' ? f.concat(f.slice(0, -1).reverse()) : f;
+}
+function blockArp(name, q, octs, dir) {
+  const Qd = Q[q], t = spell(name, Qd.iv, Qd.dg), n = t.length;
+  const seq = base => { const a = []; for (let o = 0; o < octs; o++) t.forEach(x => a.push(up(x, base + o))); a.push(up(t[0], base + octs)); return dir === 'updown' ? a.concat(a.slice(0, -1).reverse()) : a; };
+  const rB = 4, lB = octs === 2 ? 2 : 3;
+  const fr = fingering(name, n, octs, 'r', dir), fl = fingering(name, n, octs, 'l', dir);
+  return {rh: pack(seq(rB).map((p, i) => ({p: [p], d: 1, f: fr && fr[i]}))), lh: pack(seq(lB).map((p, i) => ({p: [p], d: 1, f: fl && fl[i]}))), fing: !!fr};
+}
+function blockInv(name, q, dir) {
+  const Qd = Q[q], t = spell(name, Qd.iv, Qd.dg), n = t.length, invs = [];
+  for (let i = 0; i <= n; i++) invs.push(t.map((_, k) => { const j = k + i, x = t[j % n]; return {L: x.L, alt: x.alt, o: x.o + Math.floor(j / n)}; }));
+  const order = dir === 'updown' ? invs.concat(invs.slice(0, -1).reverse()) : invs;
+  return {rh: pack(order.map(c => ({p: c.map(x => up(x, 4)), d: 2}))), lh: pack(order.map(c => ({p: c.map(x => up(x, 3)), d: 2})))};
+}
+function blockProg(key, prog) {
+  const sc = spell(key, [0,2,4,5,7,9,11], [0,1,2,3,4,5,6]);
+  const DEG = {I:[0,'maior'], ii:[1,'menor'], iii:[2,'menor'], IV:[3,'maior'], V:[4,'maior'], vi:[5,'menor']};
+  const rh = [], lh = [], names = []; let prev = null;
+  const list = prog.split(' ').concat(prog.split(' '));
+  list.forEach((dgr, i) => {
+    const [k, q] = DEG[dgr], s = sc[k], rn = s.L + (s.alt === -1 ? 'b' : s.alt === 1 ? '#' : '');
+    const t = spell(rn, Q[q].iv, Q[q].dg); names.push(rn + Q[q].sym);
+    const cands = [];
+    for (let inv = 0; inv < 3; inv++) for (let o = 3; o <= 5; o++) {
+      const c = t.map((_, k2) => { const j = k2 + inv; return up(t[j % 3], o + Math.floor(j / 3)); }), ms = c.map(midiOf);
+      if (Math.min(...ms) >= 59 && Math.max(...ms) <= 81) cands.push({c, ms});
+    }
+    let best = cands[0];
+    if (!prev) best = cands.reduce((a, b) => Math.abs(b.ms[0] - 64) < Math.abs(a.ms[0] - 64) && b.c[0].L === t[0].L ? b : a, cands.find(x => x.c[0].L === t[0].L) || cands[0]);
+    else best = cands.reduce((a, b) => b.ms.reduce((z, m, j) => z + Math.abs(m - prev[j]), 0) < a.ms.reduce((z, m, j) => z + Math.abs(m - prev[j]), 0) ? b : a);
+    prev = best.ms;
+    const last = i === list.length - 1;
+    rh.push(last ? [{p: best.c, d: 4}] : [{p: best.c, d: 2}, {p: best.c, d: 2}]);
+    let lo2 = up(t[0], 2); if (midiOf(lo2) < 40) lo2 = up(t[0], 3);
+    lh.push([{p: [lo2], d: 4}]);
+  });
+  return {rh, lh, names};
+}
+function exerciseXml(o) {
+  const keys = o.r === 'all' ? CIRCLE : [o.r];
+  let ms = '', num = 1, fingAny = false;
+  keys.forEach((k, ki) => {
+    const minor = o.t !== 'prog' && Q[o.q].min;
+    const b = o.t === 'arp' ? blockArp(k, o.q, +o.o, o.d) : o.t === 'inv' ? blockInv(k, o.q, o.d) : blockProg(k, o.p);
+    fingAny = fingAny || b.fing;
+    const label = o.t === 'prog' ? ptName(k) + ' maior' : k + Q[o.q].sym;
+    b.rh.forEach((rhM, i) => {
+      const attrs = i === 0 ? '<attributes>' + (num === 1 ? '<divisions>1</divisions>' : '') + '<key><fifths>' + keyOf(k, minor) + '</fifths></key>' + (num === 1 ? '<time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>' : '') + '</attributes>' : '';
+      const words = b.names ? b.names[i] : (i === 0 && keys.length > 1 ? label : '');
+      ms += '<measure number="' + num + '">' + attrs + (words ? '<direction placement="above"><direction-type><words>' + words + '</words></direction-type><staff>1</staff></direction>' : '')
+        + staffXml(rhM, 1, 1) + '<backup><duration>4</duration></backup>' + staffXml(b.lh[i] || [{p: null, d: 4}], 2, 5) + (i === b.rh.length - 1 && ki < keys.length - 1 ? '<barline location="right"><bar-style>light-light</bar-style></barline>' : '') + '</measure>';
+      num++;
+    });
+  });
+  const kn = o.r === 'all' ? 'nos 12 tons' : o.t === 'prog' ? 'em ' + ptName(o.r) + ' maior' : 'de ' + ptName(o.r) + ' ' + Q[o.q].pt;
+  const title = (o.t === 'arp' ? 'Arpejo ' + kn + ' · ' + o.o + (o.o === '1' ? ' oitava' : ' oitavas') : o.t === 'inv' ? 'Inversões ' + kn : 'Progressão ' + o.p.split(' ').slice(0, o.p === 'ii V I I' ? 3 : 4).join('–') + ' ' + kn);
+  return {xml: '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><work><work-title>' + title + '</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">' + ms + '</part></score-partwise>', fing: fingAny};
+}
+$('#ex-r').innerHTML = ROOTS.map(n => '<option value="' + n + '">' + ptName(n) + ' (' + n + ')</option>').join('') + '<option value="all">Todos (ciclo das quintas)</option>';
+const EX = Object.assign({t: 'arp', r: 'C', q: 'maior', p: 'I IV V I', o: '1', d: 'updown'}, S.ex || {});
+const exSync = () => {
+  document.querySelectorAll('#exd [data-for]').forEach(l => l.hidden = !l.dataset.for.split(' ').includes($('#ex-t').value));
+  const t = $('#ex-t').value;
+  $('#ex-h').textContent = t === 'arp' ? 'As duas mãos tocam juntas, a esquerda duas oitavas abaixo (uma, se escolher 1 oitava). Dedilhado sugerido aparece quando a fundamental é tecla branca.'
+    : t === 'inv' ? 'O acorde sobe pelas inversões nas duas mãos. Bom para firmar o desenho de cada acorde.'
+    : 'Mão direita faz o acorde com a inversão mais próxima (como no acompanhamento); a esquerda toca o baixo. A sequência roda duas vezes.';
+};
+['t','r','q','p','o','d'].forEach(k => { $('#ex-' + k).value = EX[k]; });
+$('#ex-t').onchange = exSync; exSync();
+$('#exb').onclick = () => { try { $('#exd').showModal(); } catch (e) { $('#exd').setAttribute('open', ''); } };
+$('#exc').onclick = () => $('#exd').close();
+$('#exg').onclick = async () => {
+  ['t','r','q','p','o','d'].forEach(k => EX[k] = $('#ex-' + k).value); S.ex = EX; save();
+  const {xml, fing} = exerciseXml(EX); $('#exd').close();
+  const hb = document.querySelector('#hands button[data-v=both]'); if (S.hands !== 'both' && hb) hb.click();
+  await loadScore(xml, false);
+  msg((osmd.Sheet.TitleString || 'Exercício') + (EX.t === 'arp' ? (fing ? ' · dedilhado sugerido na partitura.' : ' · sem dedilhado: neste tom ele varia, use o do seu método.') : '.') + ' Comece no modo Espera; depois suba o andamento no modo No tempo.');
+};
+
+/* ---------- exemplo: Ode à Alegria (Beethoven, domínio público), simplificada ---------- */
+function ode() {
+  const RH = ['E4 2,E4 2,F4 2,G4 2','G4 2,F4 2,E4 2,D4 2','C4 2,C4 2,D4 2,E4 2','E4 3,D4 1,D4 4',
+              'E4 2,E4 2,F4 2,G4 2','G4 2,F4 2,E4 2,D4 2','C4 2,C4 2,D4 2,E4 2','D4 3,C4 1,C4 4'];
+  const HC = ['C@0','G@0','C@0','G@0','C@0','G@0','C@0','G@0,C@2'];
+  const LH = ['C3 8','G2 8','C3 8','G2 8','C3 8','G2 8','C3 8','G2 4,C3 4'];
+  const T = {1: 'eighth', 2: 'quarter', 3: 'quarter', 4: 'half', 8: 'whole'};
+  const note = (tok, staff, voice) => { const [p, d] = tok.split(' '); return '<note><pitch><step>' + p[0] + '</step><octave>' + p[1] + '</octave></pitch><duration>' + d + '</duration><voice>' + voice + '</voice><type>' + T[d] + '</type>' + (d === '3' ? '<dot/>' : '') + '<staff>' + staff + '</staff></note>'; };
+  let ms = '';
+  RH.forEach((r, i) => {
+    ms += '<measure number="' + (i + 1) + '">' + (i ? '' : '<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes><direction placement="above"><direction-type><words>Ode à Alegria · Beethoven</words></direction-type></direction>')
+      + r.split(',').map((t, j) => { const h = HC[i].split(',').find(c => +c.split('@')[1] === j); return (h ? '<harmony><root><root-step>' + h[0] + '</root-step></root><kind>major</kind></harmony>' : '') + note(t, 1, 1); }).join('') + '<backup><duration>8</duration></backup>' + LH[i].split(',').map(t => note(t, 2, 5)).join('') + '</measure>';
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><work><work-title>Ode à Alegria</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">' + ms + '</part></score-partwise>';
+}
+$('#sample').onclick = () => { try { $('#exd').close(); } catch (e) {} loadScore(ode(), false); };
+
+window.__estante = {exerciseXml, noteOn, noteOff, parseChord, get gotPc() { return gotPc; }, get steps() { return steps; }, get stats() { return stats; }, get idx() { return idx; }, loadScore, ode, S};
+initMidi();
+let last = null; try { last = localStorage.getItem('estante.xml'); } catch (e) {}
+const boot = () => { if (window.opensheetmusicdisplay && last) loadScore(last, false); };
+if (document.readyState === 'complete') boot(); else addEventListener('load', boot);
+}
+</script>
+</body>
+</html>
